@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>希望の讃美歌 プレーヤー</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0d1a1b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="希望の讃美歌">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  :root{
+    --ink:#0d1a1b;          /* 夕暮れの聖堂 */
+    --ink-2:#122526;
+    --panel:#15292a;
+    --panel-2:#1b3335;
+    --edge:#274446;
+    --ivory:#f4ecdd;        /* 読み取り窓の文字 */
+    --sage:#8ea79c;         /* 補助テキスト */
+    --sage-dim:#5f7a72;
+    --brass:#d0ab63;        /* 真鍮のアクセント */
+    --brass-soft:#b8924a;
+    --key:#193233;
+    --key-edge:#0b1718;
+    --danger:#c77b6a;
+    --radius:14px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:radial-gradient(120% 90% at 50% -10%, #163031 0%, var(--ink) 55%, #091314 100%);
+    color:var(--ivory);
+    font-family:"Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",-apple-system,BlinkMacSystemFont,sans-serif;
+    min-height:100vh;
+    display:flex;
+    justify-content:center;
+    padding:calc(28px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(60px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+    touch-action:manipulation;
+  }
+  .mincho{font-family:"Hiragino Mincho ProN","Yu Mincho","YuMincho","MS PMincho",serif;}
+  .app{width:100%;max-width:440px;}
+
+  header{text-align:center;margin-bottom:20px;}
+  .eyebrow{
+    font-size:11px;letter-spacing:.34em;text-transform:uppercase;
+    color:var(--brass);margin:0 0 8px;
+  }
+  header h1{
+    margin:0;font-size:26px;font-weight:500;letter-spacing:.08em;
+    color:var(--ivory);
+  }
+  header .sub{margin:6px 0 0;font-size:12px;color:var(--sage-dim);letter-spacing:.05em;}
+
+  /* 読み取り窓 */
+  .display{
+    position:relative;
+    background:linear-gradient(180deg,#0a1516,#0e1e1f);
+    border:1px solid var(--edge);
+    border-radius:var(--radius);
+    padding:22px 20px 20px;
+    box-shadow:inset 0 2px 18px rgba(0,0,0,.55), 0 1px 0 rgba(255,255,255,.03);
+    margin-bottom:16px;
+  }
+  .display .status-dot{
+    position:absolute;top:14px;right:16px;font-size:11px;
+    letter-spacing:.14em;color:var(--sage-dim);
+  }
+  .display .status-dot.on{color:var(--brass);}
+  .readout{
+    font-size:70px;line-height:1;font-weight:600;
+    letter-spacing:.06em;text-align:center;
+    color:var(--ivory);
+    text-shadow:0 0 18px rgba(208,171,99,.18);
+    font-variant-numeric:tabular-nums;
+    min-height:70px;
+  }
+  .readout.playing{animation:pulse 2.6s ease-in-out infinite;}
+  @keyframes pulse{0%,100%{text-shadow:0 0 14px rgba(208,171,99,.15);}50%{text-shadow:0 0 26px rgba(208,171,99,.42);}}
+  .title-line{
+    text-align:center;margin-top:14px;min-height:30px;
+    font-size:22px;letter-spacing:.04em;color:var(--ivory);
+  }
+  .title-line.empty{color:var(--sage-dim);}
+  .status-line{
+    text-align:center;margin-top:10px;font-size:13px;
+    letter-spacing:.06em;color:var(--sage);min-height:18px;
+  }
+  .status-line.warn{color:var(--brass);}
+
+  /* プレーヤー */
+  .player-wrap{
+    margin-bottom:16px;border:1px solid var(--edge);border-radius:var(--radius);
+    overflow:hidden;background:#000;
+  }
+  .player-wrap.hidden-video{height:0;border:none;margin-bottom:0;}
+  .player-wrap.mini{height:56px;margin-bottom:8px;}
+  #player{width:100%;aspect-ratio:16/9;display:block;}
+  .player-bar{
+    display:flex;justify-content:space-between;align-items:center;
+    margin:-6px 0 14px;padding:0 2px;
+  }
+  .player-bar .now{font-size:12px;color:var(--sage);letter-spacing:.04em;}
+  .linkish{
+    background:none;border:none;color:var(--brass);font-size:12px;
+    cursor:pointer;letter-spacing:.05em;padding:4px 6px;
+  }
+  .linkish:hover{text-decoration:underline;}
+
+  /* 変更・登録パネル */
+  .register{
+    border:1px dashed var(--brass-soft);border-radius:var(--radius);
+    padding:16px;margin-bottom:16px;background:rgba(208,171,99,.05);
+    display:none;
+  }
+  .register.show{display:block;}
+  .register p{margin:0 0 12px;font-size:13px;color:var(--sage);line-height:1.6;}
+  .register .row{display:flex;gap:8px;margin-top:10px;}
+  .register input[type=text]{
+    flex:1;min-width:0;background:#0d1c1d;border:1px solid var(--edge);
+    color:var(--ivory);border-radius:9px;padding:10px 12px;font-size:14px;
+  }
+  .register input[type=text]:focus{outline:none;border-color:var(--brass-soft);}
+  .btn{
+    border:1px solid var(--edge);background:var(--panel-2);color:var(--ivory);
+    border-radius:9px;padding:10px 14px;font-size:14px;cursor:pointer;
+    letter-spacing:.04em;white-space:nowrap;transition:filter .12s;
+  }
+  .btn:hover{filter:brightness(1.15);}
+  .btn.brass{background:linear-gradient(180deg,var(--brass),var(--brass-soft));border-color:var(--brass-soft);color:#20160a;font-weight:600;}
+  .btn.search{width:100%;background:var(--panel-2);margin-bottom:8px;}
+  .btn.ghost{width:100%;background:none;border-style:dashed;color:var(--sage);font-size:13px;}
+
+  /* 操作ボタン */
+  .transport{display:flex;gap:8px;margin-bottom:18px;}
+  .transport .btn{flex:1;padding:12px 0;}
+
+  /* テンキー */
+  .keypad{
+    display:grid;grid-template-columns:repeat(3,1fr);gap:10px;
+  }
+  .key{
+    background:linear-gradient(180deg,var(--key),#122425);
+    border:1px solid var(--key-edge);
+    border-radius:var(--radius);
+    color:var(--ivory);
+    font-size:28px;font-weight:500;
+    padding:20px 0;cursor:pointer;
+    box-shadow:0 2px 0 #06110f, inset 0 1px 0 rgba(255,255,255,.04);
+    transition:transform .05s, filter .12s;
+    user-select:none;-webkit-user-select:none;
+    touch-action:manipulation;
+  }
+  .key:hover{filter:brightness(1.16);}
+  .key:active{transform:translateY(2px);box-shadow:0 0 0 #06110f, inset 0 1px 0 rgba(255,255,255,.04);}
+  .key.util{font-size:20px;color:var(--sage);}
+  .key.play{
+    grid-column:span 3;
+    background:linear-gradient(180deg,var(--brass),var(--brass-soft));
+    color:#20160a;font-weight:700;font-size:22px;letter-spacing:.1em;
+    box-shadow:0 3px 0 #6c531f, inset 0 1px 0 rgba(255,255,255,.2);
+  }
+  .key.play:active{box-shadow:0 0 0 #6c531f, inset 0 1px 0 rgba(255,255,255,.2);}
+
+  /* フッター */
+  footer{margin-top:26px;text-align:center;}
+  .meta{font-size:12px;color:var(--sage-dim);letter-spacing:.05em;margin-bottom:12px;}
+  .meta b{color:var(--brass);font-weight:600;}
+  .tools{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;}
+  .tools .btn{font-size:12px;padding:8px 12px;}
+  .hint{margin-top:16px;font-size:11px;color:var(--sage-dim);line-height:1.7;}
+  .pl-links{margin-top:14px;font-size:11px;color:var(--sage-dim);line-height:1.9;}
+  .pl-links a{color:var(--sage);text-decoration:none;}
+  .pl-links a:hover{color:var(--brass);text-decoration:underline;}
+
+  @media (prefers-reduced-motion:reduce){
+    .readout.playing{animation:none;}
+    .key:active{transform:none;}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <p class="eyebrow">Hymns of Hope</p>
+    <h1 class="mincho">希望の讃美歌 プレーヤー</h1>
+    <p class="sub">番号を入力して伴奏を再生（全436曲 収録済み）</p>
+  </header>
+
+  <section class="display">
+    <span class="status-dot" id="regDot"></span>
+    <div class="readout" id="readout">–</div>
+    <div class="title-line mincho empty" id="titleLine">番号を入力してください</div>
+    <div class="status-line" id="statusLine"></div>
+  </section>
+
+  <div class="player-wrap hidden-video" id="playerWrap">
+    <div id="player"></div>
+  </div>
+  <div class="player-bar" id="playerBar" style="display:none;">
+    <span class="now mincho" id="nowPlaying"></span>
+    <span>
+      <button class="linkish" id="openYT">YouTubeで開く</button>
+      <button class="linkish" id="toggleVideo">映像を小さく</button>
+    </span>
+  </div>
+
+  <section class="register" id="registerPanel">
+    <p id="registerMsg"></p>
+    <button class="btn search" id="playlistBtn">📖 公式の再生リストでこの曲を開く</button>
+    <button class="btn search" id="searchBtn">🔎 YouTube全体から検索（オプション）</button>
+    <div class="row">
+      <input type="text" id="urlInput" placeholder="動画のURLまたはIDを貼り付け" autocomplete="off" spellcheck="false">
+      <button class="btn brass" id="registerBtn">登録</button>
+    </div>
+    <div class="row">
+      <button class="btn ghost" id="resetBtn" style="display:none;">個別登録を解除して公式の伴奏に戻す</button>
+    </div>
+  </section>
+
+  <div class="transport" id="transport" style="display:none;">
+    <button class="btn" id="pauseBtn">⏸ 一時停止</button>
+    <button class="btn" id="stopBtn">⏹ 停止</button>
+    <button class="btn" id="changeBtn">動画を変更</button>
+  </div>
+
+  <section class="keypad">
+    <button class="key" data-d="7">7</button>
+    <button class="key" data-d="8">8</button>
+    <button class="key" data-d="9">9</button>
+    <button class="key" data-d="4">4</button>
+    <button class="key" data-d="5">5</button>
+    <button class="key" data-d="6">6</button>
+    <button class="key" data-d="1">1</button>
+    <button class="key" data-d="2">2</button>
+    <button class="key" data-d="3">3</button>
+    <button class="key util" id="keyClear">C</button>
+    <button class="key" data-d="0">0</button>
+    <button class="key util" id="keyBack">⌫</button>
+    <button class="key play" id="keyPlay">▶ 再生</button>
+  </section>
+
+  <footer>
+    <p class="meta">伴奏収録 <b>436</b> / 436 曲　（個別登録 <b id="regCount">0</b> 曲）</p>
+    <div class="tools">
+      <button class="btn" id="exportBtn">登録データを書き出し</button>
+      <button class="btn" id="importBtn">読み込み</button>
+      <input type="file" id="importFile" accept="application/json" style="display:none;">
+    </div>
+    <p class="hint">
+      テンキー（物理キーボードも可）で番号を入力し ▶ で再生します。<br>
+      全436曲の伴奏動画は公式の再生リストからあらかじめ紐づけ済みです。<br>
+      別の動画に差し替えたいときは「動画を変更」から登録できます（この端末に自動保存）。<br>
+      インターネット接続が必要です。
+    </p>
+    <p class="pl-links">
+      収録元の再生リスト：
+      <a target="_blank" rel="noopener" href="https://www.youtube.com/playlist?list=PLXudT6ttOLzm88BLj8csiss9YDdoDUJhE">1–100番</a> ・
+      <a target="_blank" rel="noopener" href="https://www.youtube.com/playlist?list=PLXudT6ttOLzm96qwIeHzbYX994FGRciOj">101–200番</a> ・
+      <a target="_blank" rel="noopener" href="https://www.youtube.com/playlist?list=PLXudT6ttOLzlIbiJDKbpHPicpJgi-Z1ik">201–300番</a> ・
+      <a target="_blank" rel="noopener" href="https://www.youtube.com/playlist?list=PLXudT6ttOLzksLCAESwnRH9nZjCIzdDEP">301–350番</a> ・
+      <a target="_blank" rel="noopener" href="https://www.youtube.com/playlist?list=PLXudT6ttOLznVaEMfagzqI8GQOgJU9bbU">351–436番</a>
+    </p>
+  </footer>
+</div>
+
+<script>
+/* ---- 全436曲 番号→曲名 ---- */
+var TITLES = ["",
+"あめつちこぞりて","聖なる聖なる","高き神にのみ","たたえよ正義の","聖なるみ名を","よろずのもの","うれしき声に","み神の力を","世界をつくりし","世界をつくりし",
+"つくりぬしなる","果てしも知られぬ","ほめたたえよ","ここは神の","み神の力を ともにうたえ","み神の力を ほめたたえよ","天地つくりたもう","神の聖なる","聖なるこの日","神は日ごとに",
+"主の安息日こそ","主のみ民よ","ひとりのみ子を","主のみ名たたえよ","わがたまたたえよ","輝く朝","あまつみ使いよ","小羊をば","イェス君は","主イェスのみ名こそ",
+"聖なる神","今こそ来ませ","久しく待ちにし","あめよりくだりて","主イェスを愛する","世のならぬ先に","エサイの根より","いざうたいまつれ","あめには栄え","ああベツレヘムよ",
+"牧人ひつじを","神のみ子は今宵しも","もろびとこぞりて","天なる神には","よろこばしく","あら野のはてに","天なる使いよ 翼を休めて","天なる使いよ","うれしきこの宵","羊飼いたちが",
+"きよしこの夜","かいばおけの","ダビデの村里","やさしくも愛らしき","人みなよろこび","主の来られる朝","いさみて仰げや","主はわが望み","救いぬしを","東の星 輝きて",
+"輝く星を","われらは来たりぬ","われいま馬ぶねの","馬ぶねの中に","かむり捨ててみ国去り","羊飼いつどう","みどりも深き","平和の生まれた夜","疲れたる者よ","ガリラヤ湖の岸にて",
+"光の光よ","父の栄光を","よろこべ主を","ナザレのふせ屋に","高きみ座を捨て","あがないぬしに","いばらのかむりと","血潮したたる","罪なくきよき","われらをあがなう",
+"栄えの主イェスの","栄えの主イェスの","主にのみ十字架を","うつりゆく世にも","十字架のもとぞ","救いのぬしは","よみがえりの日","ハレルヤ ハレルヤ","主死にたまえり","十字架につき",
+"よみがえられた","しののめのあかり","よろこびたたえよ","力の主イェスは","いざ聞けよろずの","聖霊くだりて","聖なるみたまよ","まことのみたま","みたまの神よ","みたまを注ぎて",
+"ほのおのごとき","みたまよくだりて","わがこころに","ささやく鳩のごと","イェスよみ言葉を","神の息よ","みたまなる主よ","力の主を","あめつちの","いざやともに",
+"神よみ前に","主のみいつと","み神の栄えと","喜びたたえよ","あめつちおさめる","人の目には","いざ主に感謝せよ","主をほめたたえ","救いのみ神を","わが主こそ",
+"主をたたえるときこそ","栄えの君なる","たかき主を","主を拝め","生けるものよ","輝く日を仰ぐとき","ああうるわしき","主なる神に","たたえよ 救い主のみ名","ほむべきかな",
+"来たれこころ","新しき歌もて","ともにほめ歌え","み力を 与えたもう","わがたまよろこび","ここにいます","主の呼びかけに","いざみな来たりて","愛するイェスよ","父のみ神に",
+"父のみ神に","たたえよ たたえよ","救いぬしみ子と","慕いまつる主よ","主よいのちの","み言葉を与えたまえ","ガリラヤのうみべ","いのちのみ言葉","いともよきものを","主のためにわれは生く",
+"わが主にすべてを","わが目を開きて","聖なる神","主よ今われらここに","われらは今立ちて","主よいま","主は今ここにいます","み前に集いて","よみがえりし","主よ主よ",
+"主よこの祈り","主イェス君愛をもて","聞きたまえみ神よ","主よ耳をかたむけて","栄光栄光","主のみ恵みは","わがこころ","グロリアグロリア","キリストの平和が","願わくは神",
+"主イェスの恵みと","主よわれをなぐさめ","いのちの糧","わが助けなる","アーメン","アーメン","アーメン","アーメン","アーメン","アーメン",
+"アーメン","アーメン","アーメン","アーメン","アーメン","アーメン","アーメン","アーメン","みたまに招かれ","主よいま去りゆく",
+"きよき朝よ","父の神よ夜は去りて","主の守りにて","あさかぜ静かに吹きて","朝ごと目さめて","さわやかな朝となり","義の太陽は","くる朝ごとに","聖なる朝よ","夕日おちて",
+"日かげしずかに","たそがれややに","み神のたまいし","しずけき夕べの","日暮れて","救いぬしイェスよ","み栄えこよいも","栄えに満ちたる","すべてのもの","ああ慕わし",
+"主よ教会に","主とともに","いさおなきわれを","ああうれしわが身も","十字架の血に","みゆるしあらずば","主のみ名によりて","わが主のみ前に","いつくしみと愛の","友よ受けよ",
+"主の言葉により","主のみからだと","疲れしものに","裂かれしみ糧と","主の食卓を囲み","主はわがよろこび","主にある子どもは","幼き子らを","われらの宝","きよき愛",
+"愛のみ神よ","希望と愛とに","主のしもべを","羊飼いの羊飼いよ","みどりの牧場に","よろこびうたえ","み言葉を伝えん","いともかしこし","罪に沈み","灯台ははるか",
+"北の果てなる","あまつましみず","われらは主の民","立て主の民","ふたたび主イェス","世界のおさなる","全能の神は","まことの平和を","平和あふれる","昔主イェスの",
+"主われを愛す","いつくしみ深き","恵みの光は","世界をつくりし","シャロンの花","うたえ主の愛","たぐいもなき","ひとたびは死にし身も","わが道すべてを","神の愛を",
+"主の愛に結ばれて","あめなるよろこび","み神の恵みは","望みも消えゆくまでに","神の恵みは","わがよろこび","汚れとはじとの","主イェスは救いを","せわしき日ごとの","イェスは今も招きたもう",
+"おりをはなれ","救い主はそばに立ち","暗き道に迷い","戸口の外に","主はガリラヤ湖の","迷い悩みも","悩むものよ侘人よ","父なる神よ","戸を開こう","わが君イェスよ",
+"主を仰ぎ見れば","われ罪びとの","神はひとり子を","主はいのちを","イェスよこの身を","くしき主の光","われを救うために","暗き世を離れて","とこしえの主こそ","罪 重荷を除くは",
+"主イェスはとうとき","主の血にあがなわれ","罪とがをゆるされ","十字架の血潮もて","生くる甲斐もなしと","カルバリ山の","君もそこにいたのか","丘に立てる主の十字架は","まごころもて","わが生涯は改まりぬ",
+"信ぜよ信ぜよ","わがたましいを","主の言葉を","すべての望みは","主にすがるわれに","たてよいざたて","主を信じ先にゆきし","み恵みを身に受くれば","十字架を高くかかげ","ただ主の恵みに",
+"イェス君のみ名は","わが主のつばさのかげに","イェスのみ腕に","深き恵みもて","この世の旅路に","主のまことは","神はわがやぐら","主イェスのみ胸に","道なき砂漠を","行くみちに",
+"主はわが岩なり","興りてたおるる","天つよろこび","主よみ手もて","主のみ手に頼る日は","頼りまつるイエスは","わが主の導くところ","罪に悩み 苦しむとき","主の言葉の光のうち","主と主の言葉に",
+"千歳の岩よ","より近くわが主の","父なるみ神よ","主よわが主よ","主はわがかいぬし","主イェスはわが羊飼い","主はわがかいぬし","羊飼いなる主","かいぬしわが主よ","恵みの泉よ",
+"ただ神を望みて","主イェスこそは","わがゆく道","主よみもとに","神はわが力","いつくしみ深き","わがたましいを","わがたましいを","安かれ わがたましいよ","恵み深き主のほか",
+"主イェスはわれの","静けき祈りの","祈りは口より","この世のつとめ","祈りの言葉","救い主にましませど","わずらわしき世を","イェス君イェス君","主よいまわれらの","山ゆくも海ゆくも",
+"イェス君のみ名は","なしたまえみ旨を","われは主のものなれば","キリストには代えられません","救いのぬしよ","わが主イェスよひたすら","主にありてぞ","目覚めよ光に","ただ主をあがめて","清めらるるうれしさ",
+"主イェスのこころは","いのちのもとなる","ナルドの壺","わが神わが主よ","この世の楽しみ","疲れたる者よ","ギレアデの乳香","うつり行く時の間も","深き悩みより","けわしき世の旅に",
+"人生の海のあらしに","わがたま悩みて","主よわれをば","主よ終わりまで","主よわがこころに","イェスはわがすべて","神ともにいまして","神によりて","深く広き海","ふるきおきて",
+"われらたがやし","神に仕えし女性たちの","わたしのように","花はほほえみ","まもなくかなたの","雄々しくあれ強くあれ","山はみどり","原に若草が","新しい歌うたおう","イェスイェスその愛で",
+"こころをこめて","あかいかわらを","あかきもみじの","来ませ来ませ","栄光の神に","サーいずこの家にも","朝に主をほめん","イエスよみ国に","エルサレムふるさとへ","はるかにあおぎ見る",
+"なつかしくも","悩み多きうき世を","わが罪のために","この世のいのちは","あまつみ国は","光かがやくエルサレムよ","目覚めよものみな","空にひびく ほめ歌は","とわの朝来たりて","見張りよわが家は",
+"ほめうたえ ひとり子イェス","さかまくヨルダンの","つのぶえを吹き鳴らせ","主イェスは来たもう","こころして待て","み国に住まいを","世の終わりのラッパ","覚めよ日は近し","来たりたもう主を","救いのおとずれ",
+"闇は去り光の主","再臨の しるしは見えて","目覚めよわが友","父の神の右にます","主の主つくりぬし","キリストは来たりたもう"];
+
+/* ---- 公式再生リスト（番号帯 → リストID） ---- */
+var PLAYLIST_RANGES=[
+  [1,100,"PLXudT6ttOLzm88BLj8csiss9YDdoDUJhE"],
+  [101,200,"PLXudT6ttOLzm96qwIeHzbYX994FGRciOj"],
+  [201,300,"PLXudT6ttOLzlIbiJDKbpHPicpJgi-Z1ik"],
+  [301,350,"PLXudT6ttOLzksLCAESwnRH9nZjCIzdDEP"],
+  [351,436,"PLXudT6ttOLznVaEMfagzqI8GQOgJU9bbU"]];
+function playlistOf(n){
+  for(var i=0;i<PLAYLIST_RANGES.length;i++){
+    var r=PLAYLIST_RANGES[i];
+    if(n>=r[0]&&n<=r[1])return r[2];
+  }
+  return null;
+}
+
+/* ---- 公式再生リストから紐づけ済みの伴奏動画（番号→動画ID、全436曲） ---- */
+var DEFAULT_VIDEOS=["",
+"3UHskkT1OC4","GJeEg-tIYNk","tneI5rMV1QM","f2OCsoHdZrQ","OYrm7RrpToI","2J1rlRlMaPg","YyFQm8v9hBw","G7XeN757ISg","axzWHdnTVOM","RU_c3PVMfQE",
+"IB1h6-R6QNM","fR5ZllyQpPI","bJicKTieKI4","I4pPDK4kXWM","Ar6UIf8EY5U","IoBUr1RYOK0","fvjTdZ7XPxg","tTi_CxwOIEg","rqsdGK2Emxo","3zctZbTOsSI",
+"4t15E4A0ltA","KA9rWMEwk90","S1tUNE9jBOY","kxEQXlh-vFA","Tr8U8mcRBww","i0lMMfeyW2A","qqi15deR3dU","j8KzJx8Ujj8","yT8PHItwphM","I0UTnX8381o",
+"B6QEnZKti9M","waX1cVNBAZQ","8jWBw3K57Vs","1YFh4FeNsbA","De3g4bIBZwk","N2y9_vA1vUI","GmUZE9lunwU","SwofZ_lrEmc","kZPDjsjbDUA","mKsVqyi1H3g",
+"B7ynqddFf28","FQQwGGvyjqQ","35DBCxj6BwU","a24VmmHMCuE","oR7p5ufaiBU","E3AOX648QMQ","Uahwq2k4XTI","xhw-k8OIN68","Ba5TIIIVG1c","ozNo6iwgh5I",
+"fLcDMYEIRtI","bgx0cyxxOwE","PDnDokOaOic","ePk6TKeidfg","yl-s52NeQbs","ocV6MbX8yH4","swvx2m0MwjA","AmtzzM8efjs","HcAllF69wg0","Ga98Xt0G_ZI",
+"3ZgiSEvDfEU","DxBwUMdHemM","-YmrZRnZPSU","lVhUfV8xNGg","ViYtOl3wLhI","xN936gmhTfw","T1Z3WvTZofA","DOPv0ojkuBA","I6rUjjqrSPw","3slj7He7c04",
+"mVTO0tgehTU","vJns4VrI9j0","63qslhVKv7s","GU0kdY1-Rg0","r5DZVV1f7es","Dlc0uH_WeqY","rG0oALQl2Ng","yLufNSXrfGk","iWyh-aaYWsg","7lpmd5Km8rM",
+"PFn41sLtMUQ","Lr2dt14r48A","2tu8bDMP0U4","VIKyTix3oT4","oCATgGFRWTI","RgAnE1Hcc2Y","1WBJPZZSOa4","-9GZ2fkVlZg","_8KGp3vpqpI","_5HrN6LA6cU",
+"RGGzJ6VTQA0","wY9w1a80hTM","Le_rk5MgvGg","UVGH7iym6mI","9gsdr-kWClw","XbIkkXySvo4","wr9dVK084Qc","1EpbvYCbvlo","IJAKpuO-ISM","i7oBUPZOp9k",
+"Rcq7JnVYgys","goW8PKzNhRs","ByMf3dT0kvk","QD1-JrDBC8M","eGZRuU3GA7Q","B6-7ZmGWuSo","6b-TSdO2xjs","yhjf6xHJKbo","daQHzu9CHPE","Jd7Vco5XVZw",
+"dyZEJuzSDUQ","vcVZy7dsCm8","qfMAmZ2JX-w","Z45L5gvjU4w","dTUo74hmiJQ","AvDyGb7dr8A","WNrw8v8pRXQ","TauUC0G3WII","BxHZamUG4W8","0AZGBkdhvMQ",
+"xb5zSVGMfuc","Rm8fvSbL_7M","NlzWbotDs14","v4xHdk--jzE","DI3p8mbsMT4","jfdIsO6yKPY","khJCD25Zsdw","zsEu63ajbXg","i8a6ymX8pb4","d4sWh-J3PCE",
+"_vH9hLIZjnw","wES8oM_vJvY","-dU1gequabA","lvtHnzaWs8w","_hxJOq3elnc","pcHJfAWwqD4","uUwQKK_ITik","KViugiapQEY","oQK45yjIflA","mtKFzaHdOOc",
+"lhBM6Cff0G0","ui6hTt49xOY","MZOvlJf3IyE","TT8eWld8ERs","jz85uE-p_OI","80T3ZJvCdLA","dYgb5YWgv0g","q1dz_WJffEc","504QmZ0BW2Q","yVzrpHxN0-M",
+"lkhoo3nV66s","fmhd-9N1HQI","IRyKd485UXs","KSaAnn6TDIQ","OMHzSwrqoNs","tjyyKm2Ct4Y","oZpaXl8Xpwk","8YA-LRJC6_4","-D00mTlDaXE","FB68qvMQtBA",
+"H7OvFg46Pgo","GK3rvpp-gMQ","2hf6resW9Eo","CWLkbnsV_TE","Xa50C0azd1k","VUex9AwXdeY","nqfFoQFoLz8","rmXMc-keDiE","jJPnv1Olw9I","OVivnZpedJs",
+"OHwnBLs-wmQ","_RvvOS27Iw4","v3EZB8ntOvc","DdJ-Ry4I3wo","4a1HqfI4YHU","T3pxpGGyelI","-D3qeiHSXYw","8B-34Cb8PvE","bxgbEZlgMZw","YeTMx8AWsUI",
+"X8NTQ8tu7zo","5QSpv3r5h2I","PJVX0H2Lgog","zyXzl2ucRQY","DoDWqywAGTU","a85m94ibq-Q","98IrK2svcys","K00YWZqIsbE","fq2Aw6C7PDk","1PbIAh0LfRs",
+"9g2FtsJzZ3M","6-3bbfnS-MU","dHRnsLKZSiQ","6fJKAbIdDOQ","99yZIQR2bkw","Zi-oU8RraWQ","1Plz7H92i84","8z9t66WoCfw","pMlSt_VoYJM","gmr37OeaGPI",
+"-GH40qtk-rs","LZsI5LZT6Uk","-MUYsa_9KXw","0Dtf3kTS5Ek","4gDyIXJP0Tc","kd_EHMs_wX8","_ZDdUu4wW2w","bp9SAfCnPu0","zRimFLu06mQ","R-Tg5TEwIjg",
+"lI56EJKOOh0","Kc2lzAmC6M0","QhYTbIsOm6c","SvdSAqCkRDs","mfD_bSV_5Hg","AiM5LAIDMCw","STkPBRTrS-Q","NvAhOCC3e8M","ownWBb8VUCM","kjT-d_bdORs",
+"xuFvBgWqx0o","Gy7rdQLB7ms","YA0IwYHjuKA","RjsNM-jhUc0","Y_zGjO-wNX0","Sp7cgq5nLLw","q0ZUDHJyQ_U","6rbTXn7Vgy8","4LTQig9sgQ8","vkDA0FTlH1Q",
+"vSrGjGFZY-I","BxaV36FaNjk","A5Kk-IQRYh4","UsqMFlZGYeY","bqPJbvQC4VU","kdp3MgDLqUk","ryCg6i5Rry8","HPW60rWMB_8","dnRPUxw8Hr8","f5m15YY5tJw",
+"34GVxlr_SSY","QKU0-WAEIe8","MJS31zEewZo","Fjh0yd_CRfI","GvAN0H4w3l0","IHr5XFWR-tc","CJnngqKIUP8","7sqFWpO4eao","Z8gfCrWKZK8","UT4LxTKWq1k",
+"8tolDjRCz6I","1MUIjJYvTIM","1p9nmH4Hkac","bQxvkI1TDYM","5Ushlvu4B7g","Ek1l9RdACsk","Wg3Nn1Xtasc","MNJz5OZg6ck","dlpQd2MiYFU","315Lw2DiVag",
+"Xc9fBnOOnGY","a0KJg23j7CQ","yaC4_3tmNu8","11u9Zs5s1Mg","pZHgmhuwK-M","xUypBafcjbs","AB6yA_j3zbk","jmCjqLKzUHU","TDhdaZ-SLLI","cwDS5PunSaw",
+"R9yvLCqKsHY","IUhVc9V50YU","_IglBMhu8Tc","aySg96cmzus","8qOnZTXLJjg","XuU0HAYSID8","jcKw1vUT0xM","bFI_xRjHthk","B4otjZuiiqE","BrkgQYG3ENk",
+"6qPWkJi-E4Q","vGXT7AmHUpA","nenXzRTRLaY","OhJ-f2z7IjE","yNParC7IxKM","KJbF1vl_Amw","pNWeyQZTucg","EmDXkXgH6VE","RsLmlG6XgtM","1RrUzAQMxL4",
+"lZ-lpqniKHM","XSPjZN_fBL0","rDJXLzJ6aiE","VMhkGxmuqPM","XaFrvK0PMgo","3fORzYjklSE","c7MSxLYQkF4","nNaTVP08-yk","YKNoGpUF6h0","iyqgc9YhuDo",
+"vUxFZ3rMmsM","ABCN6OwPaVg","f5QXWJka5x8","HPTXIyroLSo","AoJ3qpXaV2g","KhQNZm1BqSI","RFd5N-yAD3w","89G5DGvC6HM","K_T3RemAb-M","PZbWxeZonxc",
+"KjWKNm6sKqM","GO7_yM-kfO8","GeEuDvtoSqM","_lvLVmBOqnI","vc_90aHMfjc","N3Ie5IRiSSc","uSiaYv38qrM","vu6DEb-bHxA","v97akr0Uq5o","jGeaIRBcxe4",
+"wYzirquiGl8","gHUFJS3TpkM","v8GASlv6-Zc","H2QGnjkPhKQ","3L4yHX47-V4","J3fu-P6TrZg","XxyJUHgBNLE","LQZP2CDlBLc","Vkh-Xl0WZ-g","wY0REkErAbQ",
+"DCrQ1zpybyY","bvQiHetEv6A","2CozW-JRsOI","1k-fcYqmG28","DtJga32G_lc","eI1dYcqiVw8","Ip44i49pQWk","XybALy0w3hY","0x1ar997kGg","1GV1Wbco_qk",
+"uDoN2a8x348","QGhgVURj_LE","Pm3UjdqE-Dk","B4aY06-yznQ","-oY_RQVc2rU","LnMT25yNYCc","OcSr0JmSO6g","segjRaIJqVo","v51ZwQnrh50","uKGq3xz2JnI",
+"YDb5bM9KQUs","wSmMuzvWBzo","xKBQmempiYk","E3a7tSFX0iI","a1-HF32vzXE","RKrtMmMzY20","cMeev71hZZ8","6cMW_AoE0wk","kmJspdCk23I","MCBJu80YCuk",
+"_LJ8Ca_yeBU","QN7u0Ya-_AA","KHxdb-OuTXM","PctJywNc-m0","PJKy7z2vPGM","oLvnExt7xp0","RQq0MhINBKM","z7TlxWL-TVg","hb32TKSStgw","ExCfu1sXmvw",
+"E8Ti8HX_XMU","TeI_9xeTBm0","W11iW3JBMSI","3BkBje1uI4Y","Aju0Bui1RDo","A43lmthJFaQ","fqJnlh54Ofo","m0R7nByaVJA","OF_CpUTn1bY","KxGrl9RmS8s",
+"kSWMeLbMwU8","uM5cjLbY2Ok","x1JCosG66T0","LjKYEZXNsrw","0uBCTfxmiTQ","0GGBMwN4Y7w","s1m6XBcBLDI","4oo-0ky9QAs","6SuZP8Y4ny8","x0DUE5Hq0BQ",
+"TC1wEAQ2UNI","PHDISAO1b8g","DBumNedpI1Y","uxmlmFsNHAA","tjNTVAyYeYk","doGyu_8KpIg","mee5IemoVoQ","C0kJHRQZn6w","22DDDwcgYgs","MjoLEWZFpJw",
+"mIS4ng4JAoM","xsRM4otJ-d8","lg18dbVJqnk","hL9iHVyODBQ","eS-UqpJLhOM","07kOANfWd70","Yvh8660gwcM","zUNl7-Qr-C8","aNSoVd_6avk","5Tvys99hg1M",
+"pUIchIcxEhU","lWIAnznaBzA","mCwgpsSlx8w","UY-pRtyQSTk","yUA4jknHhRI","R2xLDN8nJW8","s7QXKwjHOlo","-8iLrSKXYC0","I-mRSTlGifw","macmib7Xtr4",
+"hbKoPnBN2Hc","eXZiXwu4RPM","Tz7tYZMJmvI","261RZtmy-00","yw6no85jP88","luGSdiT7wcg","b82iaZoRXOQ","P_4SAmvP3qk","4yDy3hVMnV0","AKOCWDVZh2Q",
+"-mEwX3HoARs","-0Ydl8hurgM","FLnhP8yNs6g","V4SsJ_7tDpo","3OigmVOfH6E","yqVXrQl5xow"];
+
+/* ---- 保存（ユーザーの個別登録。既定の紐づけより優先される） ---- */
+var STORAGE_KEY="kibou_hymn_videos_v1";
+function loadVideos(){try{return JSON.parse(localStorage.getItem(STORAGE_KEY))||{};}catch(e){return {};}}
+function saveVideos(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(VIDEOS));}catch(e){}}
+var VIDEOS=loadVideos();
+
+/* ---- 状態 ---- */
+var input="";
+var player=null, playerReady=false, pending=null, playingNum=null;
+/* ファイルとして直接開かれた場合、YouTubeは埋め込みを拒否する（エラー153）ため、別タブ再生方式に切り替える */
+var directMode=(location.protocol==="file:");
+
+/* ---- 要素 ---- */
+var $=function(id){return document.getElementById(id);};
+var readout=$("readout"), titleLine=$("titleLine"), statusLine=$("statusLine"),
+    regDot=$("regDot"), registerPanel=$("registerPanel"), registerMsg=$("registerMsg"),
+    urlInput=$("urlInput"), playerWrap=$("playerWrap"), playerBar=$("playerBar"),
+    nowPlaying=$("nowPlaying"), transport=$("transport"), regCount=$("regCount");
+
+function num(){var n=parseInt(input,10);return isNaN(n)?0:n;}
+function titleOf(n){return (n>=1&&n<=436)?TITLES[n]:null;}
+function videoOf(n){return VIDEOS[n]||DEFAULT_VIDEOS[n]||null;}
+
+function refresh(){
+  readout.textContent=input===""?"–":input;
+  var n=num(), t=titleOf(n);
+  if(input===""){titleLine.textContent="番号を入力してください";titleLine.classList.add("empty");}
+  else if(t){titleLine.textContent=t;titleLine.classList.remove("empty");}
+  else{titleLine.textContent="この番号はありません（1〜436）";titleLine.classList.add("empty");}
+  if(t&&VIDEOS[n]){regDot.textContent="● 個別登録";regDot.className="status-dot on";}
+  else if(t&&DEFAULT_VIDEOS[n]){regDot.textContent="● 収録済み";regDot.className="status-dot on";}
+  else{regDot.textContent="";regDot.className="status-dot";}
+}
+
+function type(d){if(input.length<3){input+=d;statusLine.textContent="";statusLine.className="status-line";refresh();}}
+function back(){input=input.slice(0,-1);refresh();}
+function clearInput(){input="";statusLine.textContent="";statusLine.className="status-line";refresh();}
+
+/* ---- YouTube ID 抽出 ---- */
+function extractId(s){
+  s=(s||"").trim();
+  if(/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
+  var m=s.match(/(?:v=|\/embed\/|youtu\.be\/|\/shorts\/|\/live\/)([A-Za-z0-9_-]{11})/);
+  return m?m[1]:null;
+}
+
+/* ---- 再生 ---- */
+function play(){
+  var n=num(), t=titleOf(n);
+  if(!t){statusLine.textContent="その番号の曲はありません";statusLine.className="status-line warn";return;}
+  var id=videoOf(n);
+  if(id){
+    registerPanel.classList.remove("show");
+    if(directMode){
+      /* ファイル直開き：埋め込み不可のため、別タブのYouTubeで再生する */
+      playingNum=n;
+      window.open("https://www.youtube.com/watch?v="+id,"_blank");
+      statusLine.innerHTML="別タブのYouTubeで再生します。開かない場合は <a style=\"color:var(--brass)\" target=\"_blank\" rel=\"noopener\" href=\"https://www.youtube.com/watch?v="+id+"\">こちら</a>";
+      statusLine.className="status-line";
+      readout.classList.add("playing");
+      return;
+    }
+    playerWrap.classList.remove("hidden-video");
+    playerBar.style.display="flex";
+    transport.style.display="flex";
+    nowPlaying.textContent=n+"　"+t;
+    playingNum=n;
+    if(apiFailed&&!playerReady){
+      statusLine.innerHTML="内蔵プレーヤーを読み込めませんでした。<a style=\"color:var(--brass)\" target=\"_blank\" rel=\"noopener\" href=\"https://www.youtube.com/watch?v="+id+"\">YouTubeで開く</a>";
+      statusLine.className="status-line warn";
+      return;
+    }
+    if(startPlayer(id)){
+      readout.classList.add("playing");
+      statusLine.textContent=VIDEOS[n]?"再生中（個別登録の動画）":"再生中（公式再生リストの伴奏）";
+      statusLine.className="status-line";
+    }else{
+      statusLine.textContent="プレーヤーを準備中です。数秒後にもう一度 ▶ を押してください";
+      statusLine.className="status-line warn";
+    }
+  }else{
+    openRegisterPanel(n,t,true);
+  }
+}
+
+/* 変更・登録パネルを開く */
+function openRegisterPanel(n,t,missing){
+  if(missing){
+    registerMsg.innerHTML="<b>"+n+"番「"+t+"」</b> の動画が見つかりません。<br>再生リストで探すか、YouTube全体から検索してURLを登録してください。";
+    statusLine.textContent="未登録 — 動画を登録してください";statusLine.className="status-line warn";
+  }else{
+    registerMsg.innerHTML="<b>"+n+"番「"+t+"」</b> の動画を差し替えます。<br>"+
+      (VIDEOS[n]?"現在は個別登録の動画を使用中です。":"現在は公式再生リストの伴奏を使用中です。")+
+      "<br>別の動画のURLを貼り付けて登録するか、下のボタンで探せます。";
+  }
+  $("playlistBtn").style.display=playlistOf(n)?"block":"none";
+  $("resetBtn").style.display=VIDEOS[n]?"block":"none";
+  registerPanel.classList.add("show");
+  urlInput.value="";
+  registerPanel.scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+
+/* 再生開始（必ずタップ操作の中から呼ぶこと。iPadはタップ由来でないと音が出ないため） */
+function startPlayer(id){
+  if(player&&playerReady){
+    player.loadVideoById(id);
+    player.playVideo();
+    return true;
+  }
+  pending=id;
+  return false;
+}
+
+/* IFrame API の読み込み（ファイル直開きの場合は埋め込み不可のため読み込まない） */
+var apiFailed=false;
+if(!directMode)(function loadAPI(){
+  var tag=document.createElement("script");
+  tag.src="https://www.youtube.com/iframe_api";
+  tag.async=true;
+  tag.onerror=function(){apiFailed=true;};
+  document.head.appendChild(tag);
+  setTimeout(function(){if(!playerReady&&!window.YT){apiFailed=true;}},9000);
+})();
+
+window.onYouTubeIframeAPIReady=function(){
+  player=new YT.Player("player",{
+    height:"100%",width:"100%",
+    playerVars:{playsinline:1,rel:0},
+    events:{
+      "onReady":function(){
+        playerReady=true;
+        if(pending){
+          /* iPadでは自動再生できないため、頭出しだけ行い、もう一度タップしてもらう */
+          player.cueVideoById(pending);pending=null;
+          statusLine.textContent="準備ができました。もう一度 ▶ を押してください";
+          statusLine.className="status-line warn";
+        }
+      },
+      "onStateChange":function(e){
+        if(e.data===YT.PlayerState.ENDED){readout.classList.remove("playing");statusLine.textContent="再生終了";}
+        if(e.data===YT.PlayerState.PAUSED){$("pauseBtn").textContent="▶ 再開";}
+        if(e.data===YT.PlayerState.PLAYING){$("pauseBtn").textContent="⏸ 一時停止";readout.classList.add("playing");statusLine.textContent="再生中";statusLine.className="status-line";}
+      },
+      "onError":function(){
+        var id=playingNum?videoOf(playingNum):null;
+        statusLine.innerHTML="この動画は埋め込み再生できない設定です。"+(id?"<a style=\"color:var(--brass)\" target=\"_blank\" rel=\"noopener\" href=\"https://www.youtube.com/watch?v="+id+"\">YouTubeで開く</a>か、":"")+"別の伴奏動画を登録してください";
+        statusLine.className="status-line warn";
+        readout.classList.remove("playing");
+      }
+    }
+  });
+};
+
+/* ---- 検索・登録 ---- */
+/* 公式再生リスト内でこの曲を開く（既定の探し方） */
+function openInPlaylist(){
+  var n=num(), t=titleOf(n); if(!t) return;
+  var pl=playlistOf(n);
+  if(!pl){searchYouTube();return;}
+  var id=DEFAULT_VIDEOS[n];
+  var url=id
+    ?"https://www.youtube.com/watch?v="+id+"&list="+pl
+    :"https://www.youtube.com/playlist?list="+pl;
+  window.open(url,"_blank");
+}
+/* YouTube全体から検索（オプション） */
+function searchYouTube(){
+  var n=num(), t=titleOf(n); if(!t) return;
+  var q="希望の讃美歌 "+n+"番 "+t+" ピアノ伴奏";
+  window.open("https://www.youtube.com/results?search_query="+encodeURIComponent(q),"_blank");
+}
+function registerCurrent(){
+  var n=num(); if(!titleOf(n)) return;
+  var id=extractId(urlInput.value);
+  if(!id){statusLine.textContent="URL/IDを読み取れませんでした";statusLine.className="status-line warn";return;}
+  VIDEOS[n]=id; saveVideos(); updateCount(); refresh();
+  registerPanel.classList.remove("show");
+  statusLine.textContent="登録しました";statusLine.className="status-line";
+  play();
+}
+function resetToDefault(){
+  var n=num();
+  if(VIDEOS[n]){
+    delete VIDEOS[n];saveVideos();updateCount();refresh();
+    registerPanel.classList.remove("show");
+    statusLine.textContent="公式再生リストの伴奏に戻しました";statusLine.className="status-line";
+  }
+}
+function updateCount(){regCount.textContent=Object.keys(VIDEOS).length;}
+
+/* ---- 書き出し / 読み込み（個別登録のみが対象） ---- */
+function exportData(){
+  var blob=new Blob([JSON.stringify(VIDEOS,null,2)],{type:"application/json"});
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download="kibou-hymn-videos.json";
+  a.click();
+}
+function importData(file){
+  var r=new FileReader();
+  r.onload=function(){
+    try{var o=JSON.parse(r.result);
+      Object.keys(o).forEach(function(k){var id=extractId(String(o[k]));if(id)VIDEOS[k]=id;});
+      saveVideos();updateCount();refresh();
+      statusLine.textContent="読み込みました";statusLine.className="status-line";
+    }catch(e){statusLine.textContent="ファイルを読み込めませんでした";statusLine.className="status-line warn";}
+  };
+  r.readAsText(file);
+}
+
+/* ---- イベント ---- */
+document.querySelectorAll(".key[data-d]").forEach(function(k){
+  k.addEventListener("click",function(){type(k.getAttribute("data-d"));});
+});
+$("keyClear").addEventListener("click",clearInput);
+$("keyBack").addEventListener("click",back);
+$("keyPlay").addEventListener("click",play);
+$("playlistBtn").addEventListener("click",openInPlaylist);
+$("searchBtn").addEventListener("click",searchYouTube);
+$("registerBtn").addEventListener("click",registerCurrent);
+$("resetBtn").addEventListener("click",resetToDefault);
+$("changeBtn").addEventListener("click",function(){
+  var n=num(), t=titleOf(n); if(!t) return;
+  openRegisterPanel(n,t,false);
+});
+$("pauseBtn").addEventListener("click",function(){
+  if(!player||!playerReady)return;var s=player.getPlayerState();
+  if(s===YT.PlayerState.PLAYING)player.pauseVideo();else player.playVideo();
+});
+$("stopBtn").addEventListener("click",function(){
+  if(player&&playerReady)player.stopVideo();
+  readout.classList.remove("playing");
+  statusLine.textContent="停止しました";statusLine.className="status-line";playingNum=null;
+});
+$("toggleVideo").addEventListener("click",function(){
+  /* iPadでは映像を完全に消すと音も止まるため、細い帯に縮める方式 */
+  var mini=playerWrap.classList.toggle("mini");
+  this.textContent=mini?"映像を表示":"映像を小さく";
+});
+$("openYT").addEventListener("click",function(){
+  var id=playingNum?videoOf(playingNum):null;
+  if(id)window.open("https://www.youtube.com/watch?v="+id,"_blank");
+});
+$("exportBtn").addEventListener("click",exportData);
+$("importBtn").addEventListener("click",function(){$("importFile").click();});
+$("importFile").addEventListener("change",function(){if(this.files[0])importData(this.files[0]);});
+urlInput.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();registerCurrent();}});
+
+/* 物理キーボード（テンキー対応） */
+document.addEventListener("keydown",function(e){
+  if(e.target.tagName==="INPUT")return;
+  if(e.key>="0"&&e.key<="9"){type(e.key);e.preventDefault();}
+  else if(e.key==="Enter"){play();e.preventDefault();}
+  else if(e.key==="Backspace"){back();e.preventDefault();}
+  else if(e.key==="Escape"||e.key==="Delete"){clearInput();e.preventDefault();}
+});
+
+/* ---- PWA: サービスワーカー登録（https配信時のみ有効） ---- */
+if("serviceWorker" in navigator && location.protocol.indexOf("http")===0){
+  navigator.serviceWorker.register("sw.js").catch(function(){});
+}
+
+updateCount();refresh();
+</script>
+</body>
+</html>
